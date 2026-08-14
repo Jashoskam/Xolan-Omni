@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project Xolan — Live Full-Duplex AI Orchestrator</title>
+  
+  <!-- CDN Scripts -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bgLight: '#f8fafc',
+            cardLight: 'rgba(255, 255, 255, 0.85)',
+            accentCyan: '#0284c7',
+            accentBlue: '#2563eb',
+            accentPurple: '#7c3aed',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 50% 0%, #f1f5f9 0%, #f8fafc 60%, #e2e8f0 100%);
+      color: #0f172a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    #orb-canvas-container {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+
+    .orb-glow-backdrop {
+      position: absolute;
+      width: 135px;
+      height: 135px;
+      border-radius: 9999px;
+      background: radial-gradient(circle, rgba(14, 165, 233, 0.28) 0%, rgba(168, 85, 247, 0.18) 50%, transparent 70%);
+      filter: blur(28px);
+      z-index: 5;
+      pointer-events: none;
+      animation: pulseGlow 4s infinite ease-in-out;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { transform: scale(1); opacity: 0.6; }
+      50% { transform: scale(1.18); opacity: 0.9; }
+    }
+
+    .glass-card {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.05), 0 4px 12px -2px rgba(0, 0, 0, 0.02);
+    }
+
+    .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.15); border-radius: 4px; }
+
+    /* Metallic Rainbow Shimmer Text Animation */
+    @keyframes shimmer-sweep {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .shimmer-status-text {
+      background: linear-gradient(90deg, #0284c7 0%, #7c3aed 25%, #059669 50%, #7c3aed 75%, #0284c7 100%);
+      background-size: 200% auto;
+      color: transparent;
+      -webkit-background-clip: text;
+      background-clip: text;
+      animation: shimmer-sweep 3s linear infinite;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between items-center relative select-none">
+
+  <!-- Top Navigation / Device Remote Bar -->
+  <header class="w-full max-w-xl px-4 pt-2 flex items-center justify-between z-30">
+    <div class="flex items-center gap-1.5">
+      <div class="w-5 h-5 rounded-md bg-gradient-to-tr from-sky-400 to-indigo-600 flex items-center justify-center text-[10px] font-black text-white">X</div>
+      <span class="text-xs font-bold text-slate-800 tracking-tight font-mono">Xolan Master S2S</span>
+    </div>
+    <button onclick="togglePhoneModal()" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/70 hover:bg-white text-slate-700 hover:text-sky-600 border border-white/80 shadow-sm text-xs font-semibold transition-all">
+      <i data-lucide="smartphone" class="w-3.5 h-3.5 text-sky-500"></i>
+      <span>Connect Phone</span>
+    </button>
+  </header>
+
+  <!-- Mobile Phone QR Code Pairing Modal -->
+  <div id="phone-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="glass-card bg-white/95 rounded-3xl p-6 max-w-xs w-full shadow-2xl border border-white space-y-4 text-center animate-fadeIn">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+        <h3 class="text-xs font-bold font-mono text-slate-800 flex items-center gap-1.5">
+          <i data-lucide="smartphone" class="w-4 h-4 text-sky-500"></i> Phone Companion Remote
+        </h3>
+        <button onclick="togglePhoneModal()" class="text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-[11px] text-slate-600 leading-relaxed">
+        Scan this QR code with your iPhone or Android camera to open Xolan directly on your phone!
+      </p>
+      <div class="flex justify-center p-2 bg-slate-50 rounded-2xl border border-slate-200">
+        <img id="qr-code-img" class="w-40 h-40 rounded-xl" src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=http://127.0.0.1:8888" alt="Scan to connect phone" />
+      </div>
+      <div class="bg-slate-100/80 p-2 rounded-xl text-[10px] font-mono text-slate-600 truncate select-all" id="lan-url-display">
+        http://127.0.0.1:8888
+      </div>
+    </div>
+  </div>
+
+  <!-- Central Main Area: Chat Message Feed above Orb -->
+  <main class="flex-1 w-full max-w-xl px-4 pt-1 pb-1 flex flex-col justify-between items-center relative overflow-hidden z-20">
+    
+    <!-- Top Scrollable Chat Screen -->
+    <div id="chat-messages-container" class="w-full flex-1 overflow-y-auto custom-scrollbar space-y-2 px-2 py-1 z-30 max-h-[calc(100vh-270px)]">
+      <!-- Default Initial Welcome Bubble -->
+      <div class="flex justify-start items-end gap-2 my-1">
+        <div class="w-6 h-6 rounded-lg bg-gradient-to-tr from-sky-400 to-indigo-600 text-white font-black text-xs flex items-center justify-center shadow-md">X</div>
+        <div class="glass-card text-slate-800 rounded-2xl rounded-tl-none px-3.5 py-2 max-w-[85%] shadow-md border border-white/80 text-xs sm:text-sm font-medium leading-relaxed">
+          "Hello Jash, I am Xolan. I am ready for hands-free full-duplex voice interaction."
+        </div>
+      </div>
+    </div>
+
+    <!-- Compact Orb Visual Area + Transparent Shimmer Status Label -->
+    <div class="w-full flex flex-col items-center justify-center my-0.5 z-20">
+      <div class="relative flex items-center justify-center h-28">
+        <div class="orb-glow-backdrop"></div>
+        <div id="orb-canvas-container" class="relative z-10"></div>
+      </div>
+
+      <!-- Transparent Status Label with Shimmer Animation -->
+      <div id="status-pill" class="flex items-center gap-2 bg-transparent px-3 py-0.5 rounded-full text-xs font-medium z-30 transition-all duration-300">
+        <span id="status-dot" class="w-1.5 h-1.5 rounded-full bg-sky-500 animate-ping"></span>
+        <span id="status-text" class="shimmer-status-text font-mono text-[11px]">Full-Duplex Ready</span>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Smaller Sleek Floating Taskbar Control Bar -->
+  <footer class="w-full max-w-sm px-4 pb-4 z-30 pointer-events-auto">
+    <div class="glass-card rounded-2xl p-1.5 flex flex-col gap-1.5 shadow-xl border border-white/90">
+      
+      <!-- Text Chat Input Drawer (Hidden by default) -->
+      <div id="text-drawer" class="hidden flex items-center gap-1.5 border-b border-slate-200/80 pb-1.5">
+        <input 
+          type="text" 
+          id="text-input" 
+          placeholder="Type message to Xolan..." 
+          class="flex-1 bg-slate-100/90 border border-slate-200 rounded-lg px-3 py-1 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-sky-500 transition-colors"
+          onkeypress="if(event.key==='Enter') sendTextMessage()"
+        />
+        <button onclick="sendTextMessage()" class="bg-sky-500 hover:bg-sky-400 text-white font-bold p-1.5 rounded-lg transition-all shadow-sm">
+          <i data-lucide="send" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <!-- Compact Main Action Controls Bar -->
+      <div class="flex items-center justify-between px-2">
+        <button 
+          id="keyboard-toggle-btn"
+          onclick="toggleTextDrawer()" 
+          title="Type Prompt" 
+          class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition-all border border-slate-200 shadow-sm"
+        >
+          <i data-lucide="keyboard" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Streamlined Compact Live Mic Button -->
+        <button 
+          id="main-mic-btn"
+          onclick="toggleLiveVoice()" 
+          title="Click for Live Full-Duplex Voice Mode"
+          class="w-12 h-12 rounded-full bg-gradient-to-tr from-sky-400 to-indigo-500 text-white flex items-center justify-center font-bold shadow-lg shadow-sky-500/25 hover:scale-105 active:scale-95 transition-all"
+        >
+          <i data-lucide="mic" id="mic-icon" class="w-5 h-5 stroke-[2.2]"></i>
+        </button>
+
+        <button 
+          id="mute-btn"
+          onclick="toggleAudioMute()" 
+          title="Mute Audio Speaker" 
+          class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition-all border border-slate-200 shadow-sm"
+        >
+          <i data-lucide="volume-2" id="mute-icon" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+    </div>
+  </footer>
+
+  <!-- Three.js GLSL Shader & WebSocket Voice Application Engine -->
+  <script>
+    // --- GLSL Shaders from AetherOrb / UnisonOrb Component ---
+    const vertexShader = `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `;
+
+    const fragmentShader = `
+      varying vec2 vUv;
+      uniform float uTime;
+      uniform float uMode; 
+      uniform float uIntensity;
+      uniform float uThinking;
+      uniform vec3 uColor1;
+      uniform vec3 uColor2;
+      uniform vec3 uColor3;
+
+      vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
+      float snoise(vec2 v) {
+          const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+          vec2 i  = floor(v + dot(v, C.yy) );
+          vec2 x0 = v -   i + dot(i, C.xx);
+          vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+          vec4 x12 = x0.xyxy + C.xxzz;
+          x12.xy -= i1;
+          i = mod289(i);
+          vec3 p = permute( permute( i.y + vec3(0.0, i1.y, 1.0 )) + i.x + vec3(0.0, i1.x, 1.0 ));
+          vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);
+          m = m*m ; m = m*m ;
+          vec3 x = 2.0 * fract(p * C.www) - 1.0;
+          vec3 h = abs(x) - 0.5;
+          vec3 ox = floor(x + 0.5);
+          vec3 a0 = x - ox;
+          m *= 1.79284291400159 - 0.85373472095314 * ( a0*a0 + h*h );
+          vec3 g;
+          g.x  = a0.x  * x0.x  + h.x  * x0.y;
+          g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+          return 130.0 * dot(m, g);
+      }
+
+      float random(vec2 st) {
+          return fract(sin(dot(st.xy, vec2(12.9898, 78.233))) * 43758.5453123);
+      }
+
+      void main() {
+          vec2 uv = vUv - 0.5;
+          float dist = length(uv);
+          if (dist > 0.495) discard;
+
+          float t = uTime;
+          float intensity = uIntensity;
+          
+          float listenWeight = clamp(1.0 - abs(uMode - 1.0), 0.0, 1.0);
+          float speakWeight = clamp(uMode - 1.0, 0.0, 1.0);
+          if (uMode < 1.0) speakWeight = 0.0;
+
+          vec2 pCoord = uv;
+
+          if (uThinking > 0.01) {
+              float jitter = snoise(uv * 10.0 + t * 20.0) * 0.02 * uThinking;
+              pCoord += jitter;
+          }
+
+          if (listenWeight > 0.01) {
+              float angle = atan(uv.y, uv.x);
+              float lobes = sin(angle * 3.0 + t * 0.5);
+              float pinch = 1.0 + (listenWeight * (1.5 + lobes * 1.0) * pow(dist, 0.2));
+              pCoord *= pinch;
+          }
+
+          float totalPulse = 0.0;
+          if (speakWeight > 0.01) {
+              float burst = snoise(uv * 2.5 + t * 4.0);
+              float pulse = sin(dist * 18.0 - t * 12.0) * 0.5 + 0.5;
+              totalPulse = pulse * burst * (1.0 + intensity * 2.0);
+              pCoord += normalize(uv) * totalPulse * 0.18 * speakWeight;
+          }
+
+          float dSpd = mix(0.1, 0.4 + intensity * 0.6, speakWeight);
+          vec2 drift = vec2(snoise(pCoord * 0.7 + t * dSpd), snoise(pCoord * 0.7 - t * dSpd)) * 0.15;
+          vec2 shiftedUv = pCoord + drift;
+
+          vec3 pCyan = uColor1;      
+          vec3 pViolet = uColor2;     
+          vec3 pLime = uColor3;      
+          vec3 pShadow = vec3(0.82, 0.88, 0.96); // Luminous Pearl / Silver Tint for Light Mode   
+          vec3 pWhite = vec3(1.0, 1.0, 1.0);    
+          vec3 pBlue = uColor1 * 0.9;
+
+          float n1 = snoise(shiftedUv * 1.5 + t * 0.2);
+          float n2 = snoise(shiftedUv * (3.5 + intensity * 2.0) - t * 0.15);
+          float world = mix(n1, n2, 0.5);
+
+          vec3 col = mix(pCyan, pViolet, smoothstep(-0.6, 0.6, world));
+          
+          float accent = smoothstep(0.2, 0.9, snoise(shiftedUv * 3.0 + t * 0.4));
+          col = mix(col, pLime, accent * 0.35 * (1.0 + listenWeight + intensity));
+
+          float trench = smoothstep(0.3, -1.2, world);
+          col = mix(col, pShadow, trench * 0.5);
+
+          float sss = pow(1.0 - dist * 2.0, 2.5);
+          col += pBlue * sss * (0.45 + intensity * 0.5);
+
+          float hl = pow(1.0 - distance(uv, vec2(0.12, 0.35)), 10.0);
+          col = mix(col, pWhite, hl * 0.5);
+
+          float grain = random(floor(vUv * 500.0) / 500.0);
+          col *= (0.92 + grain * 0.18);
+
+          float alpha = smoothstep(0.495, 0.485, dist);
+          gl_FragColor = vec4(col, alpha);
+      }
+    `;
+
+    // --- State Variables ---
+    let scene, camera, renderer, material, mesh;
+    let uniforms = {
+      uTime: { value: 0 },
+      uMode: { value: 0 }, // 0=idle, 1=listening, 2=speaking
+      uIntensity: { value: 0.5 },
+      uThinking: { value: 0 },
+      uColor1: { value: new THREE.Color(0.02, 0.75, 1.0) }, // Electric Sky Cyan
+      uColor2: { value: new THREE.Color(0.65, 0.25, 0.95) }, // Radiant Orchid Purple
+      uColor3: { value: new THREE.Color(0.05, 0.88, 0.65) }  // Mint Emerald
+    };
+
+    let targetMode = 0;
+    let currentMode = 0;
+    let ws = null;
+    let isLiveVoiceActive = false;
+    let isMuted = false;
+    let sttRecognition = null;
+    let audioQueue = [];
+    let isAudioPlaying = false;
+    let isThinking = false;
+
+    // --- Initialize Three.js WebGL Scene ---
+    function initThreeOrb() {
+      const container = document.getElementById('orb-canvas-container');
+      const size = 125; // Compact sleek orb
+
+      scene = new THREE.Scene();
+      camera = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 0.1, 10);
+      camera.position.z = 1;
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+      renderer.setSize(size, size);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      const geometry = new THREE.PlaneGeometry(1, 1);
+      material = new THREE.ShaderMaterial({
+        uniforms: uniforms,
+        vertexShader: vertexShader,
+        fragmentShader: fragmentShader,
+        transparent: true
+      });
+
+      mesh = new THREE.Mesh(geometry, material);
+      scene.add(mesh);
+
+      function animate(time) {
+        requestAnimationFrame(animate);
+        currentMode += (targetMode - currentMode) * 0.08;
+        uniforms.uTime.value = time * 0.001;
+        uniforms.uMode.value = currentMode;
+        renderer.render(scene, camera);
+      }
+      animate(0);
+
+      window.addEventListener('resize', () => {
+        const newSize = 125;
+        renderer.setSize(newSize, newSize);
+      });
+    }
+
+    // --- Audio Queue Playback Engine ---
+    function processAudioQueue() {
+      if (isAudioPlaying || audioQueue.length === 0 || isMuted) return;
+
+      const item = audioQueue.shift();
+      isAudioPlaying = true;
+      targetMode = 2; // Speaking Mode
+
+      updateStatus("Speaking...", "bg-purple-500");
+
+      // Pause mic recognition while Xolan is speaking
+      if (sttRecognition && isLiveVoiceActive) {
+        try { sttRecognition.stop(); } catch(e){}
+      }
+
+      const audio = new Audio("data:audio/mpeg;base64," + item.b64);
+      currentAudioEl = audio; // Track for instant barge-in kill
+
+      audio.onended = () => {
+        isAudioPlaying = false;
+        currentAudioEl = null;
+        if (audioQueue.length === 0) {
+          targetMode = isLiveVoiceActive ? 1 : 0;
+          updateStatus(isLiveVoiceActive ? "Listening..." : "Full-Duplex Ready", isLiveVoiceActive ? "bg-emerald-400" : "bg-cyan-400");
+          // Resume mic recognition 200ms after Xolan finishes speaking
+          if (isLiveVoiceActive && sttRecognition) {
+            setTimeout(() => {
+              if (isLiveVoiceActive && !isAudioPlaying) {
+                try { sttRecognition.start(); } catch(e){}
+              }
+            }, 200);
+          }
+        } else {
+          processAudioQueue();
+        }
+      };
+
+      audio.onerror = () => {
+        isAudioPlaying = false;
+        currentAudioEl = null;
+        processAudioQueue();
+      };
+
+      audio.play().catch(err => {
+        console.warn("Audio playback exception:", err);
+        isAudioPlaying = false;
+        currentAudioEl = null;
+        processAudioQueue();
+      });
+    }
+
+    let currentTurnText = "";
+    let currentAudioEl = null; // Tracks the currently playing Audio element for instant barge-in kill
+
+
+    // --- WebSocket Stream Connection ---
+    function connectWebSocket() {
+      const wsHost = window.location.host || '127.0.0.1:8888';
+      const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${wsProtocol}//${wsHost}/ws/chat`;
+
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        console.log("Connected to Xolan WebSocket Gateway");
+        // Send device & location handshake
+        const isMob = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 768;
+        ws.send(JSON.stringify({
+          type: "client_handshake",
+          client_info: {
+            userAgent: navigator.userAgent,
+            isMobile: isMob,
+            screenWidth: window.innerWidth,
+            micName: "Built-in Microphone",
+            location: "Assam, India"
+          }
+        }));
+      };
+
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+
+        if (data.type === 'session_ready') {
+          console.log(`[Xolan Memory] ${data.memory_facts || 0} facts loaded in context.`);
+          updateStatus("Full-Duplex Ready", "bg-sky-500");
+        }
+        else if (data.type === 'response') {
+          isThinking = false;
+          uniforms.uThinking.value = 0;
+          currentTurnText += data.content;
+          updateCaption("Xolan", currentTurnText);
+        } 
+        else if (data.type === 'audio_chunk') {
+          isThinking = false;
+          audioQueue.push({ b64: data.audio, text: data.text });
+          processAudioQueue();
+        } 
+        else if (data.type === 'ui_widget') {
+          renderGenerativeUIWidget(data.data);
+        }
+        else if (data.type === 'notification') {
+          updateCaption("⚡ Proactive Alert", data.text);
+          if (data.audio) {
+            audioQueue.push({ b64: data.audio, text: data.text });
+            processAudioQueue();
+          }
+        }
+        else if (data.type === 'complete') {
+          isThinking = false;
+          uniforms.uThinking.value = 0;
+        }
+      };
+
+      ws.onclose = () => {
+        setTimeout(connectWebSocket, 1000);
+      };
+    }
+
+    // --- Send User Prompt (works during barge-in too with strict deduplication) ---
+    let lastPromptSent = "";
+    let lastPromptTime = 0;
+
+    function sendPrompt(text) {
+      if (!text || !ws) return;
+      const clean = text.trim();
+      if (!clean) return;
+
+      const now = Date.now();
+      // Drop duplicate triggers if identical within 2.5 seconds
+      if (clean.toLowerCase() === lastPromptSent.toLowerCase() && (now - lastPromptTime < 2500)) {
+        return;
+      }
+      lastPromptSent = clean;
+      lastPromptTime = now;
+
+      clearTimeout(speechPauseTimer);
+      speechPauseTimer = null;
+      lastRmsValue = 0;
+      window._latestInterimText = '';
+      isThinking = true;
+
+      const lower = clean.toLowerCase();
+      if (lower.includes('weather') || lower.includes('temperature') || lower.includes('forecast')) {
+        updateStatus("Searching Live Weather...", "bg-cyan-400");
+      } else if (lower.includes('news') || lower.includes('latest') || lower.includes('search') || lower.includes('score')) {
+        updateStatus("Searching Live Web...", "bg-cyan-400");
+      } else {
+        updateStatus("Thinking & Reasoning...", "bg-purple-400");
+      }
+
+      currentTurnText = "";
+      updateCaption("You", clean);
+      targetMode = 1;
+
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ prompt: clean }));
+      } else {
+        console.warn("WebSocket re-connecting...");
+        setTimeout(() => sendPrompt(clean), 500);
+      }
+    }
+
+    // ============================================================
+    // BARGE-IN + SEMANTIC BACKCHANNEL ENGINE (Unified RMS Pipeline)
+    // ============================================================
+
+    let lastBackchannelTime = 0;
+    let lastMatchedSemanticKeyword = "";
+    let lastRmsValue = 0;
+    let speechPauseTimer = null;
+    let bargeInContext = null;
+    let bargeInProcessor = null;
+
+    /**
+     * initBargeInMonitor — attaches a Web Audio ScriptProcessor to the live mic stream.
+     * Runs a single RMS energy loop that drives BOTH:
+     *   - Barge-in detection (RMS spike while Xolan is speaking)
+     *   - Attentive micro-pause backchannel cues (RMS drop after speech burst)
+     */
+    function initBargeInMonitor(micStream) {
+      try {
+        if (bargeInContext) { bargeInContext.close(); }
+        bargeInContext = new (window.AudioContext || window.webkitAudioContext)();
+        const source = bargeInContext.createMediaStreamSource(micStream);
+        bargeInProcessor = bargeInContext.createScriptProcessor(1024, 1, 1);
+
+        bargeInProcessor.onaudioprocess = (e) => {
+          if (isThinking) return;
+
+          const data = e.inputBuffer.getChannelData(0);
+          const rms = Math.sqrt(data.reduce((s, v) => s + v * v, 0) / data.length);
+
+          if (isAudioPlaying) {
+            // --- BARGE-IN PATH: User speaks while Xolan is talking ---
+            if (rms > 0.013) { triggerBargeIn(); }
+            return;
+          }
+
+          // --- BACKCHANNEL PATH: User is speaking, Xolan is listening ---
+          if (rms > 0.007) {
+            lastRmsValue = rms;
+            clearTimeout(speechPauseTimer);
+            speechPauseTimer = null;
+          } else if (rms < 0.004 && lastRmsValue > 0.009 && !speechPauseTimer && !isAudioPlaying && isLiveVoiceActive) {
+            // User paused mid-sentence — evaluate if semantic attentive backchannel is appropriate
+            speechPauseTimer = setTimeout(async () => {
+              lastRmsValue = 0;
+              speechPauseTimer = null;
+              if (window._latestInterimText && !isAudioPlaying && !isThinking) {
+                try {
+                  const res = await fetch(`/v1/backchannel?interim=${encodeURIComponent(window._latestInterimText)}&pause_ms=650`);
+                  const data = await res.json();
+                  if (data.cue && !isAudioPlaying) {
+                    emitAttentiveBackchannel(data.cue);
+                  }
+                } catch(e){}
+              }
+            }, 600);
+          }
+        };
+
+        source.connect(bargeInProcessor);
+        bargeInProcessor.connect(bargeInContext.destination);
+      } catch(err) {
+        console.warn("Barge-in monitor init failed:", err);
+      }
+    }
+
+    let lastBackchannelTimestamp = 0;
+    function emitAttentiveBackchannel(cueText) {
+      const now = Date.now();
+      if (now - lastBackchannelTimestamp < 2800 || isAudioPlaying || isThinking) return;
+      lastBackchannelTimestamp = now;
+
+      // Call valid /v1/tts endpoint with conversational neural voice
+      const audio = new Audio(`/v1/tts?text=${encodeURIComponent(cueText)}&voice=en-US-JennyNeural`);
+      audio.volume = 0.65; // Gentle vocal volume for natural interjection
+      audio.play().catch(() => {});
+
+      // Soft visual indicator on status pill
+      updateStatus(`Interjection: "${cueText}"`, "bg-indigo-400");
+    }
+
+    function triggerBargeIn() {
+      // 1. Instantly kill Xolan's current speech
+      if (currentAudioEl) {
+        try { currentAudioEl.pause(); currentAudioEl.currentTime = 0; } catch(e){}
+        currentAudioEl = null;
+      }
+      audioQueue.length = 0;
+      isAudioPlaying = false;
+
+      // 2. Notify server to cancel token generation
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "barge_in" }));
+      }
+
+      // 3. Orb visual: flash to listening mode
+      targetMode = 1;
+      updateStatus("Listening...", "bg-emerald-400");
+    }
+
+    // --- Speech-to-Text Dictation Loop ---
+    function toggleLiveVoice() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        alert("Web Speech API is not supported in this browser. Please use Chrome or Edge.");
+        return;
+      }
+
+      // Request native hardware Acoustic Echo Cancellation (AEC)
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).catch(() => {});
+      }
+
+      if (isLiveVoiceActive) {
+        isLiveVoiceActive = false;
+        if (sttRecognition) sttRecognition.stop();
+        targetMode = 0;
+        updateStatus("Full-Duplex Ready", "bg-cyan-400");
+        document.getElementById('main-mic-btn').className = "w-16 h-16 rounded-full bg-gradient-to-tr from-cyan-400 to-blue-500 text-black flex items-center justify-center font-bold shadow-xl shadow-cyan-500/30 hover:scale-105 active:scale-95 transition-all";
+        return;
+      }
+
+      try {
+        sttRecognition = new SpeechRecognition();
+        sttRecognition.continuous = true;
+        sttRecognition.interimResults = true;
+        sttRecognition.lang = 'en-US';
+
+        sttRecognition.onstart = () => {
+          isLiveVoiceActive = true;
+          targetMode = 1; // Listening Mode
+          updateStatus("Listening...", "bg-emerald-400");
+          document.getElementById('main-mic-btn').className = "w-16 h-16 rounded-full bg-red-500 text-white animate-pulse flex items-center justify-center font-bold shadow-xl shadow-red-500/50 hover:scale-105 active:scale-95 transition-all";
+        };
+
+        let interimDebounceTimer = null;
+        let isUtteranceSent = false;
+
+        sttRecognition.onresult = (event) => {
+          let interim = '';
+          let final = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+              final += transcript;
+            } else {
+              interim += transcript;
+            }
+          }
+
+          // If assistant is speaking and user starts talking, TRIGGER INSTANT BARGE-IN!
+          if (isAudioPlaying && (interim.trim().length > 0 || final.trim().length > 0)) {
+            triggerBargeIn();
+            isUtteranceSent = false;
+          }
+
+          if (interim && interim.trim().length > 0 && !isUtteranceSent) {
+            window._latestInterimText = interim;
+            updateStatus("Hearing Speech...", "bg-sky-500");
+            updateCaption("You (Speaking)", interim);
+
+            // Auto-send ONLY if user paused after a barge-in interruption (650ms debounce)
+            clearTimeout(interimDebounceTimer);
+            interimDebounceTimer = setTimeout(() => {
+              if (window._latestInterimText && window._latestInterimText.trim().length > 1 && !isThinking && !isUtteranceSent) {
+                const textToSend = window._latestInterimText.trim();
+                window._latestInterimText = '';
+                isUtteranceSent = true;
+                sendPrompt(textToSend);
+              }
+            }, 650);
+          }
+
+          if (final && final.trim().length > 0) {
+            clearTimeout(interimDebounceTimer);
+            window._latestInterimText = '';
+            if (!isUtteranceSent) {
+              isUtteranceSent = true;
+              sendPrompt(final.trim());
+            }
+          }
+        };
+
+        sttRecognition.onspeechstart = () => {
+          isUtteranceSent = false;
+        };
+
+        sttRecognition.onerror = (err) => {
+          console.warn("STT Exception:", err);
+          if (isLiveVoiceActive) {
+            setTimeout(() => {
+              if (isLiveVoiceActive) {
+                try { sttRecognition.start(); } catch(e){}
+              }
+            }, 300);
+          }
+        };
+
+        sttRecognition.onend = () => {
+          if (isLiveVoiceActive) {
+            setTimeout(() => {
+              if (isLiveVoiceActive) {
+                try { sttRecognition.start(); } catch(e){}
+              }
+            }, 300);
+          }
+        };
+
+        sttRecognition.start();
+      } catch(e) {
+        console.error("STT Startup Exception:", e);
+      }
+
+      // Wire up the Barge-In + Backchannel RMS energy monitor to the live mic stream
+      navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      }).then(stream => {
+        initBargeInMonitor(stream);
+      }).catch(err => {
+        console.warn("Could not acquire mic for barge-in monitor:", err);
+      });
+    }
+
+    // --- Control Bar Functions ---
+    function toggleTextDrawer() {
+      const drawer = document.getElementById('text-drawer');
+      drawer.classList.toggle('hidden');
+    }
+
+    function sendTextMessage() {
+      const input = document.getElementById('text-input');
+      const text = input.value.trim();
+      if (text) {
+        sendPrompt(text);
+        input.value = '';
+      }
+    }
+
+    function toggleAudioMute() {
+      isMuted = !isMuted;
+      const icon = document.getElementById('mute-icon');
+      if (isMuted) {
+        icon.className = "w-5 h-5 text-red-400";
+      } else {
+        icon.className = "w-5 h-5 text-gray-300";
+      }
+    }
+
+    function updateStatus(text, colorClass) {
+      const statusText = document.getElementById('status-text');
+      if (statusText) {
+        statusText.innerText = text;
+        statusText.className = "shimmer-status-text font-mono text-[11px]";
+      }
+      const statusDot = document.getElementById('status-dot');
+      if (statusDot) {
+        statusDot.className = `w-1.5 h-1.5 rounded-full ${colorClass || 'bg-sky-500'} animate-ping`;
+      }
+    }
+
+    let activeXolanBubbleEl = null;
+
+    function updateCaption(speaker, text) {
+      const chatContainer = document.getElementById('chat-messages-container');
+      if (!chatContainer) return;
+      
+      if (speaker === "You" || speaker === "You (Speaking)") {
+        activeXolanBubbleEl = null; // Reset AI active bubble pointer
+        let userBubble = document.getElementById('active-user-bubble');
+        if (!userBubble) {
+          userBubble = document.createElement('div');
+          userBubble.id = 'active-user-bubble';
+          userBubble.className = "flex justify-end items-end gap-2 my-1 animate-fadeIn";
+          userBubble.innerHTML = `
+            <div class="bg-sky-500 text-white rounded-2xl rounded-tr-none px-3.5 py-2 max-w-[82%] shadow-sm text-xs sm:text-sm font-medium leading-relaxed bubble-text">
+              "${text}"
+            </div>
+            <div class="w-5 h-5 rounded-full bg-sky-100 text-[9px] text-sky-700 font-bold flex items-center justify-center border border-sky-300 shrink-0">You</div>
+          `;
+          chatContainer.appendChild(userBubble);
+        } else {
+          userBubble.querySelector('.bubble-text').innerText = `"${text}"`;
+        }
+      } 
+      else if (speaker === "Xolan") {
+        let userBubble = document.getElementById('active-user-bubble');
+        if (userBubble) { userBubble.removeAttribute('id'); }
+
+        if (!activeXolanBubbleEl) {
+          activeXolanBubbleEl = document.createElement('div');
+          activeXolanBubbleEl.className = "flex justify-start items-end gap-2 my-1 animate-fadeIn";
+          activeXolanBubbleEl.innerHTML = `
+            <div class="w-6 h-6 rounded-lg bg-gradient-to-tr from-sky-400 to-indigo-600 text-white font-black text-xs flex items-center justify-center shadow-sm shrink-0">X</div>
+            <div class="glass-card text-slate-800 rounded-2xl rounded-tl-none px-3.5 py-2 max-w-[85%] shadow-md border border-white/80 text-xs sm:text-sm font-medium leading-relaxed bubble-text">
+              "${text}"
+            </div>
+          `;
+          chatContainer.appendChild(activeXolanBubbleEl);
+        } else {
+          activeXolanBubbleEl.querySelector('.bubble-text').innerText = `"${text}"`;
+        }
+      }
+
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+    function clearCaptions() {
+      const chatContainer = document.getElementById('chat-messages-container');
+      chatContainer.innerHTML = '';
+    }
+
+    // --- ChatGPT-Style Generative UI Widget Renderer ---
+    function renderGenerativeUIWidget(data) {
+      if (!data) return;
+      const chatContainer = document.getElementById('chat-messages-container');
+      const widgetEl = document.createElement('div');
+      widgetEl.className = "flex justify-start my-2 animate-fadeIn";
+
+      if (data.type === 'ui_weather') {
+        const daysHtml = (data.days || []).map((d, i) => `
+          <div class="flex flex-col items-center px-2.5 py-1.5 rounded-xl ${i===0 ? 'bg-cyan-500/20 border border-cyan-400/40' : 'bg-white/5'} shrink-0 text-center min-w-[54px]">
+            <span class="text-[11px] text-gray-300 font-medium">${d.day}</span>
+            <span class="text-xs font-bold text-white mt-1">${d.max_f}°</span>
+            <span class="text-[10px] text-gray-400">${d.min_f}°</span>
+          </div>
+        `).join('');
+
+        const hourlyHtml = (data.hourly || []).map(h => `
+          <div class="flex flex-col items-center shrink-0 min-w-[42px] text-center">
+            <span class="text-[11px] font-bold text-cyan-200">${h.temp_f}°</span>
+            <div class="w-2 h-2 rounded-full bg-cyan-400 my-1.5 shadow-sm shadow-cyan-400"></div>
+            <span class="text-[10px] text-gray-400 font-mono">${h.time}</span>
+          </div>
+        `).join('');
+
+        widgetEl.innerHTML = `
+          <div class="glass-card rounded-3xl p-5 shadow-2xl border border-white/15 w-full max-w-md bg-gradient-to-b from-[#161d2d]/95 to-[#0e131f]/95 text-white space-y-4">
+            <div class="flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <h3 class="text-sm font-bold text-gray-200 tracking-wide flex items-center gap-1.5">
+                  <i data-lucide="map-pin" class="w-3.5 h-3.5 text-cyan-400"></i> ${data.location}
+                </h3>
+                <div class="flex items-baseline gap-2 mt-1">
+                  <span class="text-4xl font-black tracking-tight text-white">${data.temp_f}°</span>
+                  <span class="text-xs font-mono text-cyan-400 bg-cyan-500/20 px-2 py-0.5 rounded-full">F / C</span>
+                </div>
+                <p class="text-xs text-cyan-300 font-medium mt-1">${data.condition}</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300 shadow-lg">
+                <i data-lucide="cloud-rain" class="w-7 h-7"></i>
+              </div>
+            </div>
+
+            <!-- 5-Day Forecast Tabs -->
+            <div class="space-y-1.5">
+              <span class="text-[10px] uppercase font-mono tracking-wider text-gray-400">5-Day Forecast</span>
+              <div class="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1">
+                ${daysHtml}
+              </div>
+            </div>
+
+            <!-- Hourly Temperature Trend Line Curve -->
+            <div class="border-t border-white/10 pt-3">
+              <span class="text-[10px] uppercase font-mono tracking-wider text-gray-400">Hourly Temperature Trend</span>
+              <div class="flex items-center justify-between gap-1 overflow-x-auto custom-scrollbar pt-2">
+                ${hourlyHtml}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+      else if (data.type === 'ui_calendar') {
+        const eventsHtml = (data.events || []).map(e => `
+          <div class="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/10">
+            <div class="flex items-center gap-3">
+              <span class="text-xs font-mono text-cyan-400 bg-cyan-500/20 px-2 py-1 rounded-lg shrink-0">${e.time}</span>
+              <div>
+                <h4 class="text-xs font-bold text-white">${e.title}</h4>
+                <span class="text-[10px] text-gray-400 font-mono">${e.duration} • ${e.tag}</span>
+              </div>
+            </div>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-gray-400"></i>
+          </div>
+        `).join('');
+
+        widgetEl.innerHTML = `
+          <div class="glass-card rounded-3xl p-5 shadow-2xl border border-white/15 w-full max-w-md bg-[#0e131f]/95 space-y-3">
+            <div class="flex items-center justify-between border-b border-white/10 pb-3">
+              <div class="flex items-center gap-2">
+                <i data-lucide="calendar" class="w-5 h-5 text-cyan-400"></i>
+                <h3 class="text-sm font-bold text-white">${data.date}</h3>
+              </div>
+              <span class="text-[10px] font-mono text-cyan-400 bg-cyan-500/20 px-2.5 py-0.5 rounded-full">Schedule Sync</span>
+            </div>
+            <div class="space-y-2">${eventsHtml}</div>
+            <button class="w-full py-2 bg-white/5 hover:bg-white/10 border border-white/15 rounded-xl text-xs text-cyan-300 font-bold transition-all flex items-center justify-center gap-1.5">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add New Event
+            </button>
+          </div>
+        `;
+      }
+      else if (data.type === 'ui_email') {
+        widgetEl.innerHTML = `
+          <div class="glass-card rounded-3xl p-5 shadow-2xl border border-white/15 w-full max-w-md bg-[#0e131f]/95 space-y-3">
+            <div class="flex items-center justify-between border-b border-white/10 pb-2">
+              <div class="flex items-center gap-2">
+                <i data-lucide="mail" class="w-4 h-4 text-cyan-400"></i>
+                <span class="text-xs font-bold text-white">Draft Email to ${data.recipient_name}</span>
+              </div>
+              <span class="text-[10px] font-mono text-amber-300 bg-amber-500/20 px-2 py-0.5 rounded-full">Draft Preview</span>
+            </div>
+            <div class="space-y-2 text-xs">
+              <div class="flex items-center gap-2 bg-black/30 p-2 rounded-xl border border-white/10">
+                <span class="text-gray-400 font-mono text-[10px] uppercase">To:</span>
+                <span class="text-cyan-300 font-mono text-xs">${data.to}</span>
+              </div>
+              <div class="flex items-center gap-2 bg-black/30 p-2 rounded-xl border border-white/10">
+                <span class="text-gray-400 font-mono text-[10px] uppercase">Subject:</span>
+                <span class="text-white font-medium text-xs">${data.subject}</span>
+              </div>
+              <div class="bg-black/40 p-3 rounded-xl border border-white/10 font-sans text-gray-200 leading-relaxed whitespace-pre-wrap max-h-40 overflow-y-auto custom-scrollbar">
+${data.body}
+              </div>
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <button onclick="alert('Email Sent!')" class="flex-1 py-2 bg-gradient-to-r from-cyan-400 to-blue-500 text-black font-bold rounded-xl text-xs shadow-lg shadow-cyan-500/20 hover:scale-[1.02] transition-all flex items-center justify-center gap-1.5">
+                <i data-lucide="send" class="w-3.5 h-3.5"></i> Send Email
+              </button>
+              <button class="px-3 py-2 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 rounded-xl text-xs font-medium">Edit</button>
+            </div>
+          </div>
+        `;
+      }
+      else if (data.type === 'ui_code') {
+        widgetEl.innerHTML = `
+          <div class="glass-card rounded-3xl p-4 shadow-2xl border border-white/15 w-full max-w-md bg-[#0a0d14]/95 space-y-2 font-mono">
+            <div class="flex items-center justify-between border-b border-white/10 pb-2 text-xs">
+              <div class="flex items-center gap-2">
+                <i data-lucide="code-2" class="w-4 h-4 text-cyan-400"></i>
+                <span class="text-cyan-300 font-bold">${data.filename}</span>
+              </div>
+              <span class="text-[10px] bg-purple-500/20 text-purple-300 border border-purple-400/30 px-2 py-0.5 rounded-full">${data.language}</span>
+            </div>
+            <pre class="text-[11px] text-emerald-300 p-3 bg-black/60 rounded-xl overflow-x-auto custom-scrollbar border border-white/10 leading-relaxed">${data.code}</pre>
+          </div>
+        `;
+      }
+      else if (data.type === 'spotify_widget' || data.type === 'music') {
+        const isPlaying = data.is_playing !== false;
+        widgetEl.innerHTML = `
+          <div class="glass-card rounded-2xl p-4 shadow-xl border border-white/80 w-full max-w-sm bg-gradient-to-br from-slate-900 via-[#0a1612] to-slate-900 text-white space-y-3">
+            <div class="flex items-center justify-between border-b border-white/10 pb-2">
+              <div class="flex items-center gap-2">
+                <div class="w-6 h-6 rounded-full bg-[#1DB954]/20 border border-[#1DB954]/50 flex items-center justify-center">
+                  <i data-lucide="music" class="w-3.5 h-3.5 text-[#1DB954]"></i>
+                </div>
+                <span class="text-xs font-bold text-white font-mono">Spotify Live</span>
+              </div>
+              <span class="text-[10px] font-mono text-[#1DB954] bg-[#1DB954]/20 px-2 py-0.5 rounded-full">${data.vibe || '🎵 Now Playing'}</span>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-emerald-600 to-[#1DB954] flex items-center justify-center text-white shadow-lg shadow-[#1DB954]/20 shrink-0">
+                <i data-lucide="disc" class="w-6 h-6 animate-spin" style="animation-duration: 4s;"></i>
+              </div>
+              <div class="flex-1 min-w-0">
+                <h4 class="text-sm font-bold text-white truncate">${data.title}</h4>
+                <p class="text-xs text-slate-300 truncate">${data.artist}</p>
+                <p class="text-[10px] text-slate-400 font-mono truncate mt-0.5">${data.album || 'Spotify Stream'}</p>
+              </div>
+            </div>
+
+            <!-- Animated Live Equalizer Bars -->
+            <div class="flex items-center justify-between gap-1 h-3.5 px-2 bg-black/40 rounded-lg border border-white/5">
+              <div class="w-1 bg-[#1DB954] rounded-full animate-pulse h-2"></div>
+              <div class="w-1 bg-[#1DB954] rounded-full animate-bounce h-3"></div>
+              <div class="w-1 bg-[#1DB954] rounded-full animate-pulse h-1.5"></div>
+              <div class="w-1 bg-[#1DB954] rounded-full animate-bounce h-3.5"></div>
+              <div class="w-1 bg-[#1DB954] rounded-full animate-pulse h-2"></div>
+              <div class="w-1 bg-[#1DB954] rounded-full animate-bounce h-3"></div>
+              <span class="text-[9px] font-mono text-slate-400 ml-auto">${data.progress || '1:15'} / ${data.duration || '3:45'}</span>
+            </div>
+
+            <div class="flex items-center justify-between pt-1 gap-2">
+              <button onclick="fetch('/v1/spotify/control?action=previous', {method:'POST'}).catch(()=>{})" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 transition-all">
+                <i data-lucide="skip-back" class="w-4 h-4"></i>
+              </button>
+              <button onclick="fetch('/v1/spotify/control?action=toggle', {method:'POST'}).catch(()=>{})" class="flex-1 py-1.5 bg-[#1DB954] hover:bg-[#1ed760] text-black font-bold rounded-lg text-xs transition-all shadow-md shadow-[#1DB954]/30 flex items-center justify-center gap-1">
+                <i data-lucide="${isPlaying ? 'pause' : 'play'}" class="w-3.5 h-3.5"></i> ${isPlaying ? 'Playing' : 'Play'}
+              </button>
+              <button onclick="fetch('/v1/spotify/control?action=next', {method:'POST'}).catch(()=>{})" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 transition-all">
+                <i data-lucide="skip-forward" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      else if (data.type === 'email_widget') {
+        const emailsHtml = (data.emails || []).map(em => `
+          <div class="p-2.5 rounded-xl bg-white/60 border border-slate-200/80 text-xs space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-slate-800 truncate">${em.sender}</span>
+              <span class="text-[10px] text-slate-500 font-mono">${em.date}</span>
+            </div>
+            <p class="font-semibold text-sky-600 truncate">${em.subject}</p>
+            <p class="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">${em.snippet}</p>
+          </div>
+        `).join('');
+
+        widgetEl.innerHTML = `
+          <div class="glass-card rounded-2xl p-4 shadow-xl border border-white/90 w-full max-w-sm bg-white/80 space-y-2.5">
+            <div class="flex items-center justify-between border-b border-slate-200/60 pb-2">
+              <div class="flex items-center gap-2">
+                <div class="w-6 h-6 rounded-full bg-sky-500/20 text-sky-600 flex items-center justify-center">
+                  <i data-lucide="mail" class="w-3.5 h-3.5"></i>
+                </div>
+                <span class="text-xs font-bold text-slate-800">Unread Mail (${data.unread_count || 0})</span>
+              </div>
+              <span class="text-[10px] font-mono text-sky-600 bg-sky-50 px-2 py-0.5 rounded-full border border-sky-200">Apple Mail Sync</span>
+            </div>
+            <div class="space-y-2 max-h-52 overflow-y-auto custom-scrollbar">${emailsHtml}</div>
+          </div>
+        `;
+      }
+      else if (data.type === 'notification_widget') {
+        const notifsHtml = (data.notifications || []).map(n => `
+          <div class="flex items-start gap-2.5 p-2 rounded-xl bg-white/60 border border-slate-200/80 text-xs">
+            <div class="w-5 h-5 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+              <i data-lucide="${n.icon || 'bell'}" class="w-3 h-3"></i>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-slate-800 text-[11px]">${n.sender}</span>
+                <span class="text-[9px] text-slate-400 font-mono">${n.time}</span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-snug mt-0.5">${n.text}</p>
+            </div>
+          </div>
+        `).join('');
+
+        widgetEl.innerHTML = `
+          <div class="glass-card rounded-2xl p-4 shadow-xl border border-white/90 w-full max-w-sm bg-white/80 space-y-2.5">
+            <div class="flex items-center justify-between border-b border-slate-200/60 pb-2">
+              <div class="flex items-center gap-2">
+                <div class="w-6 h-6 rounded-full bg-indigo-500/20 text-indigo-600 flex items-center justify-center">
+                  <i data-lucide="bell" class="w-3.5 h-3.5"></i>
+                </div>
+                <span class="text-xs font-bold text-slate-800">Phone Notifications</span>
+              </div>
+              <span class="text-[10px] font-mono text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">Live Sync</span>
+            </div>
+            <div class="space-y-2 max-h-52 overflow-y-auto custom-scrollbar">${notifsHtml}</div>
+          </div>
+        `;
+      }
+
+      chatContainer.appendChild(widgetEl);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function togglePhoneModal() {
+      const modal = document.getElementById('phone-modal');
+      const isHidden = modal.classList.contains('hidden');
+      if (isHidden) {
+        modal.classList.remove('hidden');
+        // Update LAN IP if available
+        fetch('/v1/system/network-info').then(r=>r.json()).then(d=>{
+          if(d.lan_url) {
+            document.getElementById('lan-url-display').textContent = d.lan_url;
+            document.getElementById('qr-code-img').src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(d.lan_url)}`;
+          }
+        }).catch(()=>{});
+      } else {
+        modal.classList.add('hidden');
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // --- On Window Load Initialization ---
+    window.addEventListener('load', () => {
+      lucide.createIcons();
+      initThreeOrb();
+      connectWebSocket();
+    });
+  </script>
+</body>
+</html>
